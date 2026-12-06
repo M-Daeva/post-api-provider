@@ -1,0 +1,276 @@
+# Post API Provider — Project Specification
+
+Version: 0.1 (draft for discussion)
+Date: 2026-12-06
+
+## 1. Overview
+
+A Laravel web application that provides a public posts API to developers, modeled
+after [dummyjson.com/docs/posts](https://dummyjson.com/docs/posts). Every user gets a
+**private instance** of the posts list (first 30 posts from dummyjson, snapshotted at
+API key creation). The service has a free tier and a paid tier bought via **one-time
+payments** (no recurring subscriptions).
+
+| | Free | Paid |
+|---|---|---|
+| Rate limit | 5 requests/min | 20 requests/min |
+| Inactivity auto-delete | Yes (24h) | Only after paid period expires |
+| Price | — | $0.01 / month or $0.10 / year (configurable, demo amounts) |
+
+## 2. Goals / Non-goals
+
+**Goals**
+
+- Registration via login + email + password, or Google account.
+- Private API key per user, shown once, used to authenticate API calls.
+- Posts API: `GET /posts`, `GET /posts/{id}`, `POST /posts/add` — response shapes
+  mirror dummyjson exactly, so clients can swap providers without changes.
+- One-time card payments (Stripe Checkout) and crypto payments (USDC/USDT on
+  Solana/Arbitrum) granting a paid period (30 or 365 days).
+- Auto-deletion of inactive free (or expired-paid) accounts after 24h without API
+  requests, with a warning email 1 hour before.
+- Static documentation page + Swagger (OpenAPI 3.0) page.
+- AI support chatbot (Gemini free tier) answering questions about registration,
+  payments, and the API. Free for the maintainer, with a static FAQ fallback.
+- Transactional emails: registration, API key creation, payment received,
+  deletion warning.
+
+**Non-goals (v1)**
+
+- Email verification step for password users.
+- Admin panel, usage analytics dashboards, VAT/tax handling, refunds flow.
+- Chat exposed as a public API (site widget only).
+- API versioning (routes are unversioned like dummyjson).
+
+## 3. Functional Requirements
+
+### 3.1 Registration & login
+
+- **Password registration**: fields `login` (unique), `email` (unique),
+  `password` (+ confirmation). Sends a welcome email. Logs the user in.
+- **Google registration/login**: via Laravel Socialite. Account created on first
+  sign-in (`google_id`, no password). `login` is derived from the Google name /
+  email prefix, made unique. Sends the welcome email on first registration only.
+- Standard logout and password reset flows come from the auth scaffolding.
+- No email verification step (demo scope).
+
+### 3.2 API key management
+
+- Dashboard button **Create API key**. One active key per user; **Regenerate**
+  replaces it (old key stops working immediately).
+- Key format: 40+ random chars, e.g. `pk_live_...`. Stored **hashed** (SHA-256);
+  the plaintext is shown exactly once after creation/regeneration.
+- On first key creation the user's private post list is seeded: posts 1–30
+  fetched from dummyjson and stored in `user_posts`. If dummyjson is unreachable,
+  fall back to a snapshot of those 30 posts bundled in the app.
+- Sends the "API key created" email.
+
+### 3.3 Posts API
+
+All routes under `/api/...`, authenticated by the `X-API-Key` header. No
+user-facing auth (no login required for API calls).
+
+**GET `/api/posts?limit={limit}&skip={skip}`**
+
+- `limit` default 30, max 100; `skip` default 0. Returns the user's own posts.
+
+```json
+{
+  "posts": [
+    { "id": 1, "title": "His mother had always taught him...", "body": "...", "tags": ["history", "american"], "reactions": 2, "views": 305, "userId": 1 }
+  ],
+  "total": 30,
+  "skip": 0,
+  "limit": 30
+}
+```
+
+**GET `/api/posts/{id}`**
+
+- Returns a single post from the user's own list.
+- Unknown id → `404` with `{"message": "Post with id 'X' not found"}` (mirrors dummyjson).
+
+**POST `/api/posts/add`**
+
+- Body: `title` (required), `body`, `tags`, `userId` (all optional — mirrors dummyjson).
+- Creates the post in the user's own list with `id = max(id) + 1` (continues from 31),
+  `views = 0`, `reactions = 0`, `userId` default 1.
+- Returns `200` with the created post object (dummyjson behavior).
+- Validation failure → `400` with `{"message": "..."}` (dummyjson style).
+
+**Error contract**
+
+| Case | Status | Body |
+|---|---|---|
+| Missing/invalid API key | 401 | `{"message": "Unauthorized"}` |
+| Rate limit exceeded | 429 | `{"message": "Too many requests"}` + `Retry-After` header |
+| Unknown post | 404 | `{"message": "Post with id 'X' not found"}` |
+| Validation error | 400 | `{"message": "..."}` |
+
+### 3.4 Payments (one-time, grants a paid period)
+
+- **Plans**: `monthly` → $0.01, 30 days; `yearly` → $0.10, 365 days. Prices and
+  durations live in `config/plans.php` (env-overridable). Demo amounts on purpose;
+  production would need realistic values (Stripe live minimum is $0.50/charge).
+- **Card payments**: Stripe Checkout (test mode by default). Webhook
+  `checkout.session.completed` → mark payment paid → create/merge access grant.
+- **Crypto payments**: NOWPayments (recommended; Cryptomus as fallback). The user
+  pays the USD amount in USDC/USDT on Solana or Arbitrum (cheap networks); the
+  gateway IPN webhook confirms → same grant flow. Sandbox/test keys by default.
+- **Granting**: a successful payment extends the user's paid period:
+  `expires_at = max(now, current expires_at) + duration`.
+- **Statuses**: payments go `pending` → `paid` | `failed` | `expired`
+  (checkout sessions / crypto invoices that were never paid expire).
+- Sends the "payment received" email on success.
+
+### 3.5 Inactivity auto-deletion
+
+- **Inactivity = no API requests.** The timer is `now - last_api_request_at`
+  (for users who never called the API: since registration).
+- Applies **only** to free-tier users and users whose paid period has expired.
+  Users with an active grant are exempt.
+- **Warning email** sent once when inactivity reaches 23h ("your account will be
+  deleted in 1 hour; make any API request to keep it").
+- **Deletion** at 24h: hard delete of the user and all owned records
+  (api keys, posts, payments, grants) via FK cascades.
+- Implemented as a scheduled command (every 15 min), idempotent, with a
+  `deletion_warned_at` flag so the warning is sent once.
+
+### 3.6 AI support chatbot
+
+- Floating widget on the site (public — also helps anonymous visitors).
+- Backend: Gemini free tier (Flash model, no credit card required). The prompt is
+  a system message assembled from the FAQ / docs content (registration, payments,
+  API usage) + the user message.
+- **Fallback**: if `GEMINI_API_KEY` is missing or the API errors, answer from a
+  static keyword-matched FAQ so the widget always works.
+- Stateless server-side: conversation history is kept client-side per session,
+  nothing stored in the DB.
+- Endpoint: `POST /chat/message` → `{ "reply": "..." }`.
+
+### 3.7 Emails
+
+Queued Laravel notifications (database queue in dev, Mailpit for local preview):
+
+| Event | When |
+|---|---|
+| Welcome | On registration (password or first Google sign-in) |
+| API key created | On key creation / regeneration |
+| Payment received | On successful card or crypto payment |
+| Deletion warning | At 23h of inactivity (free / expired-paid users) |
+
+### 3.8 Documentation & Swagger
+
+- **`/docs`** — static Blade documentation: getting started, registration, API key
+  usage, endpoint reference with curl examples, rate limits, pricing, the 24h
+  cleanup policy, error contract.
+- **`/docs/api`** — Swagger UI via `darkaonline/l5-swagger`, OpenAPI 3.0
+  annotations on the API routes. JSON spec also served.
+
+## 4. Data Model
+
+```
+users
+  id, login (unique), email (unique), password (nullable — Google users),
+  google_id (nullable, unique), last_api_request_at (nullable),
+  deletion_warned_at (nullable), created_at, updated_at
+
+api_keys
+  id, user_id FK (cascade), key_hash (unique), created_at, updated_at
+  — one active row per user; regenerate = rotate the row
+
+user_posts
+  id, user_id FK (cascade), seed_id (nullable, 1–30 for the snapshot),
+  title, body (text), tags (json), reactions (json, nullable — dummyjson's
+  {"likes": n, "dislikes": n} object; empty object for user-added posts),
+  views (unsignedInt, 0), post_user_id (unsignedInt, 1 — dummyjson's "userId"),
+  created_at, updated_at
+
+plans (config, not a table) — monthly / yearly: price, duration_days
+
+access_grants
+  id, user_id FK (cascade), plan (monthly|yearly), starts_at, expires_at,
+  payment_id FK (nullable), created_at
+
+payments
+  id, user_id FK (cascade), provider (stripe|crypto), method (card|crypto),
+  plan (monthly|yearly), amount (decimal), currency (USD), status
+  (pending|paid|failed|expired), provider_ref (nullable), created_at, updated_at
+```
+
+## 5. Rate Limiting
+
+- Laravel rate limiter keyed **per API key** (`api-key:{id}`), not per IP.
+- Limit resolved dynamically: 5/min if the user has no active grant, 20/min if
+  they do. Config: `config/api.php`.
+- Exceeded → `429` + `Retry-After` (see error contract).
+
+## 6. Security
+
+- API keys stored hashed, plaintext shown once (HTTPS only).
+- Stripe webhooks verified via signature (SDK); crypto IPN verified via gateway
+  signature.
+- Google OAuth via Socialite state/CSRF protection.
+- Validation on all API inputs; posts queries scoped to the authenticated user
+  (no cross-tenant access).
+- Rate limiting doubles as brute-force protection on the API.
+
+## 7. Tech Stack
+
+| Area | Choice |
+|---|---|
+| Framework | Laravel 13 (PHP ^8.3, SQLite dev / MySQL or Postgres prod) |
+| Auth UI | Official auth scaffolding (Blade starter kit) + custom `login` field |
+| Google OAuth | laravel/socialite |
+| Frontend | Blade + Tailwind CSS + Vite |
+| Card payments | Stripe Checkout via stripe-php (or Cashier single charges — decided at implementation) |
+| Crypto | NOWPayments HTTP API + IPN webhook (Cryptomus fallback) |
+| Chatbot | Gemini API via Laravel HTTP client (free tier) |
+| Swagger | darkaonline/l5-swagger |
+| Emails | Notifications + queue (database driver in dev, Mailpit preview) |
+| Cleanup | Scheduler + `users:purge-inactive` command (every 15 min) |
+
+## 8. Testing Strategy (Pest, feature tests)
+
+- Registration (password + Google), login, password reset.
+- API key creation: hashing, plaintext shown once, seeding of posts 1–30
+  (and snapshot fallback when dummyjson is down).
+- Posts API: auth (401), list pagination, single post + 404, add post
+  (validation, id continuation, isolation between users).
+- Rate limits: 429 for free (5/min) and paid (20/min) with `Retry-After`.
+- Payments: Stripe webhook (fake signed events) grants the period; crypto IPN
+  same; failed/expired payments grant nothing; grant extension logic.
+- Cleanup command with time travel: warning at 23h sent once, hard delete at 24h,
+  paid users exempt, expired-paid users deleted.
+- Chatbot: Gemini request via `Http::fake`, FAQ fallback when key missing / API error.
+- Emails asserted with `Mail::fake()` / `Notification::fake()`.
+
+## 9. Deployment
+
+- Target: Laravel Cloud (scheduler runs automatically; secrets via env).
+- Production requires: real Stripe test→live keys, NOWPayments keys, Gemini key,
+  mail provider (SMTP), cache/queue backends (Redis recommended for rate limiting).
+- Demo-first posture: everything ships configured for sandbox/test mode.
+
+## 10. Decisions Log
+
+| Decision | Choice | Reason |
+|---|---|---|
+| Billing model | One-time payments granting 30/365 days | No recurring complexity; user preference |
+| Card processor | Stripe (test mode) | Card networks require a processor; Stripe test mode = free fake-card payments, $0.01 charges OK |
+| Prices | $0.01 / $0.10, configurable | Demo amounts; live mode would need ≥ $0.50 (Stripe minimum) |
+| Crypto gateway | NOWPayments (Cryptomus fallback) | Non-custodial, sandbox, USDC/USDT on Solana/Arbitrum |
+| Inactivity | API requests only reset the 24h timer; free + expired-paid users affected; paid users with active grant exempt | User decision |
+| Warning timing | Email at 23h inactivity, delete at 24h | User decision |
+| Chatbot | Gemini free tier + static FAQ fallback | Free for maintainer; fallback keeps widget functional |
+| Key policy | One active key per user, regenerable | Simplicity |
+| Post seeding | dummyjson posts 1–30 snapshot at first key creation; added posts continue ids from 31 | Per spec; offline-safe via bundled fallback |
+
+## 11. Open Items
+
+1. Verify NOWPayments (or Cryptomus) at implementation: exact USDC/USDT support on
+   Solana/Arbitrum, sandbox availability, minimum invoice amounts vs our $0.01/$0.10 prices.
+2. Production values for plans/prices (whenever the demo goes live).
+3. Production mail provider (Resend / Postmark / Mailgun / SES).
+4. App name, domain, branding.
+5. Optional: also email on final account deletion (spec currently emails the warning only).
