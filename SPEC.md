@@ -1,7 +1,7 @@
 # Post API Provider — Project Specification
 
 Version: 0.1 (draft for discussion)
-Date: 2026-12-06
+Date: 2026-12-07
 
 ## 1. Overview
 
@@ -167,6 +167,23 @@ Queued Laravel notifications (database queue in dev, Mailpit for local preview):
 - **`/docs/api`** — Swagger UI via `darkaonline/l5-swagger`, OpenAPI 3.0
   annotations on the API routes. JSON spec also served.
 
+### 3.9 Theming
+
+- The app ships with a **dark theme (default)** and a **light theme**.
+- Every app page (public pages, auth screens, dashboard, profile, payments,
+  docs, chat widget) must render correctly in both themes with adequate
+  contrast. The Swagger UI page is a third-party embed and keeps its own
+  theming.
+- A toggle in the navigation switches themes. The choice is stored per-browser
+  in `localStorage` — no server-side storage, no account setting, works for
+  anonymous visitors too.
+- Pages are server-rendered dark by default (`dark` class on `<html>`), so the
+  app is dark even with JavaScript disabled and there is no flash of the wrong
+  theme; a small inline script in `<head>` removes the class when the stored
+  choice is light.
+- Implementation: Tailwind CSS `darkMode: 'class'` strategy — `dark:` variants
+  keyed off the `dark` class on `<html>`.
+
 ## 4. Data Model
 
 ```
@@ -222,7 +239,7 @@ payments
 | Framework | Laravel 13 (PHP ^8.3, SQLite dev / MySQL or Postgres prod) |
 | Auth UI | Official auth scaffolding (Blade starter kit) + custom `login` field |
 | Google OAuth | laravel/socialite |
-| Frontend | Blade + Tailwind CSS + Vite |
+| Frontend | Blade + Tailwind CSS (dark mode via `class` strategy) + Vite |
 | Card payments | Stripe Checkout via stripe-php (or Cashier single charges — decided at implementation) |
 | Crypto | NOWPayments HTTP API + IPN webhook (Cryptomus fallback) |
 | Chatbot | Gemini API via Laravel HTTP client (free tier) |
@@ -244,6 +261,8 @@ payments
   paid users exempt, expired-paid users deleted.
 - Chatbot: Gemini request via `Http::fake`, FAQ fallback when key missing / API error.
 - Emails asserted with `Mail::fake()` / `Notification::fake()`.
+- Theming: every layout renders dark by default (`dark` class on `<html>`) and
+  exposes the theme toggle + inline theme script.
 
 ## 9. Deployment
 
@@ -265,6 +284,7 @@ payments
 | Chatbot | Gemini free tier + static FAQ fallback | Free for maintainer; fallback keeps widget functional |
 | Key policy | One active key per user, regenerable | Simplicity |
 | Post seeding | dummyjson posts 1–30 snapshot at first key creation; added posts continue ids from 31 | Per spec; offline-safe via bundled fallback |
+| Theming | Dark theme as default + light theme; Tailwind class strategy; choice kept in localStorage | User request (dark default); localStorage keeps it per-browser with no server state |
 
 ## 11. Open Items
 
