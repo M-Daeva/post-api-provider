@@ -10,8 +10,6 @@ use Throwable;
 
 class PostSnapshotService
 {
-    private const SNAPSHOT_SIZE = 30;
-
     /**
      * Seed the user's private post list with the first 30 dummyjson posts.
      * Does nothing if the user already has posts.
@@ -53,14 +51,14 @@ class PostSnapshotService
         try {
             $response = Http::timeout(10)
                 ->get('https://dummyjson.com/posts', [
-                    'limit' => self::SNAPSHOT_SIZE,
+                    'limit' => UserPost::SNAPSHOT_SIZE,
                     'skip' => 0,
                 ]);
 
             if ($response->successful()) {
                 $posts = $response->json('posts');
 
-                if (is_array($posts) && count($posts) === self::SNAPSHOT_SIZE) {
+                if (is_array($posts) && count($posts) === UserPost::SNAPSHOT_SIZE) {
                     return $posts;
                 }
             }

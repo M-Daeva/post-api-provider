@@ -5,6 +5,8 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\AddPostRequest;
 use App\Http\Resources\PostResource;
+use App\Models\User;
+use App\Models\UserPost;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use OpenApi\Attributes as OA;
@@ -82,17 +84,17 @@ class PostController extends Controller
         $limit = (int) ($validated['limit'] ?? 30);
         $skip = (int) ($validated['skip'] ?? 0);
 
-        $total = $request->user()->posts()->count();
-
+        $addedPosition = 0;
         $posts = $request->user()->posts()
-            ->orderBy('id')
-            ->skip($skip)
-            ->take($limit)
-            ->get();
+            ->orderedForApi()
+            ->get()
+            ->each(function (UserPost $post) use (&$addedPosition): void {
+                $post->api_id = $post->seed_id ?? UserPost::SNAPSHOT_SIZE + ++$addedPosition;
+            });
 
         return response()->json([
-            'posts' => PostResource::collection($posts),
-            'total' => $total,
+            'posts' => PostResource::collection($posts->slice($skip, $limit)->values()),
+            'total' => $posts->count(),
             'skip' => $skip,
             'limit' => $limit,
         ]);
@@ -118,11 +120,22 @@ class PostController extends Controller
     )]
     public function show(Request $request, int $id): JsonResponse
     {
-        $post = $request->user()->posts()->find($id);
+        // The API id is not the database key: seeded posts live at their
+        // snapshot id (1..30) and added posts continue from 31, so resolve
+        // the row accordingly instead of using route model binding.
+        $post = $id <= UserPost::SNAPSHOT_SIZE
+            ? $request->user()->posts()->where('seed_id', $id)->first()
+            : $request->user()->posts()
+                ->whereNull('seed_id')
+                ->orderBy('id')
+                ->skip($id - UserPost::SNAPSHOT_SIZE - 1)
+                ->first();
 
         if ($post === null) {
             return response()->json(['message' => "Post with id '{$id}' not found"], 404);
         }
+
+        $post->api_id = $this->apiIdFor($post, $request->user());
 
         return response()->json(new PostResource($post));
     }
@@ -164,6 +177,25 @@ class PostController extends Controller
             'post_user_id' => $request->integer('userId') ?: 1,
         ]);
 
+        $post->api_id = $this->apiIdFor($post, $request->user());
+
         return response()->json(new PostResource($post));
+    }
+
+    /**
+     * Compute the API-facing id of a post: seeded posts expose their
+     * snapshot id (1..30), user-added posts continue from 31 in insertion
+     * order. The database primary key is internal and never exposed.
+     */
+    private function apiIdFor(UserPost $post, User $user): int
+    {
+        if ($post->seed_id !== null) {
+            return $post->seed_id;
+        }
+
+        return UserPost::SNAPSHOT_SIZE + $user->posts()
+            ->whereNull('seed_id')
+            ->where('id', '<=', $post->id)
+            ->count();
     }
 }

@@ -3,6 +3,8 @@
 use App\Models\User;
 use App\Models\UserPost;
 use App\Services\ApiKeyService;
+use App\Services\PostSnapshotService;
+use Illuminate\Support\Facades\Http;
 
 function apiKeyFor(User $user): string
 {
@@ -71,11 +73,12 @@ test('returns a single post with the dummyjson shape', function () {
         'post_user_id' => 2,
     ]);
 
-    $response = $this->getJson("/api/posts/{$post->id}", ['X-API-Key' => $key]);
+    // A seeded post is addressed by its snapshot id, not the database key.
+    $response = $this->getJson('/api/posts/1', ['X-API-Key' => $key]);
 
     $response->assertOk()
         ->assertJson([
-            'id' => $post->id,
+            'id' => 1,
             'title' => $post->title,
             'userId' => 2,
         ])
@@ -91,6 +94,33 @@ test('returns 404 for a missing post', function () {
         ->assertJson(['message' => "Post with id '999' not found"]);
 });
 
+test('post ids start at 1 for a fresh account even after accounts were deleted', function () {
+    Http::preventStrayRequests();
+
+    // Creating and deleting accounts burns database auto-increment ids;
+    // the API must still number the new user's posts 1..30.
+    foreach (range(1, 3) as $i) {
+        $deleted = User::factory()->create();
+        app(PostSnapshotService::class)->seedFor($deleted);
+        $deleted->delete();
+    }
+
+    $user = User::factory()->create();
+    app(PostSnapshotService::class)->seedFor($user);
+
+    $response = $this->getJson('/api/posts', ['X-API-Key' => apiKeyFor($user)]);
+
+    $response->assertOk()
+        ->assertJsonPath('total', 30)
+        ->assertJsonCount(30, 'posts');
+
+    expect($response->json('posts.*.id'))->toBe(range(1, 30));
+
+    $this->getJson('/api/posts/1', ['X-API-Key' => apiKeyFor($user)])
+        ->assertOk()
+        ->assertJsonPath('id', 1);
+});
+
 test('returns 404 for a post owned by another user', function () {
     $otherUser = User::factory()->create();
     $post = UserPost::factory()->create(['user_id' => $otherUser->id]);
@@ -104,9 +134,11 @@ test('returns 404 for a post owned by another user', function () {
 });
 
 test('adds a post with a continuing id and dummyjson defaults', function () {
+    Http::preventStrayRequests();
+
     $user = User::factory()->create();
+    app(PostSnapshotService::class)->seedFor($user);
     $key = apiKeyFor($user);
-    UserPost::factory()->count(30)->create(['user_id' => $user->id]);
 
     $response = $this->postJson('/api/posts/add', [
         'title' => 'My new post',
@@ -130,6 +162,10 @@ test('adds a post with a continuing id and dummyjson defaults', function () {
         'user_id' => $user->id,
         'title' => 'My new post',
     ]);
+
+    $this->getJson('/api/posts/31', ['X-API-Key' => $key])
+        ->assertOk()
+        ->assertJson(['id' => 31, 'title' => 'My new post']);
 });
 
 test('defaults userId to 1 when adding a post without one', function () {
