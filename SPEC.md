@@ -15,7 +15,7 @@ payments** (no recurring subscriptions).
 |---|---|---|
 | Rate limit | 5 requests/min | 20 requests/min |
 | Inactivity auto-delete | Yes (24h) | Only after paid period expires |
-| Price | — | $0.01 / month or $0.10 / year (configurable, demo amounts) |
+| Price | — | $1.00 / month or $5.00 / year (configurable, demo amounts) |
 
 ## 2. Goals / Non-goals
 
@@ -109,9 +109,10 @@ user-facing auth (no login required for API calls).
 
 ### 3.4 Payments (one-time, grants a paid period)
 
-- **Plans**: `monthly` → $0.01, 30 days; `yearly` → $0.10, 365 days. Prices and
+- **Plans**: `monthly` → $1.00, 30 days; `yearly` → $5.00, 365 days. Prices and
   durations live in `config/plans.php` (env-overridable). Demo amounts on purpose;
-  production would need realistic values (Stripe live minimum is $0.50/charge).
+  $1.00 clears Stripe's per-currency minimum charges after card-currency conversion
+  ($0.50 USD is rejected for EUR cards — €0.50 min ≈ $0.54).
 - **Card payments**: Stripe Checkout (test mode by default). Webhook
   `checkout.session.completed` → mark payment paid → create/merge access grant.
 - **Crypto payments**: NOWPayments (recommended; Cryptomus as fallback). The user
@@ -276,8 +277,8 @@ payments
 | Decision | Choice | Reason |
 |---|---|---|
 | Billing model | One-time payments granting 30/365 days | No recurring complexity; user preference |
-| Card processor | Stripe (test mode) | Card networks require a processor; Stripe test mode = free fake-card payments, $0.01 charges OK |
-| Prices | $0.01 / $0.10, configurable | Demo amounts; live mode would need ≥ $0.50 (Stripe minimum) |
+| Card processor | Stripe (test mode) | Card networks require a processor; Stripe test mode = free fake-card payments, $0.50 charges OK |
+| Prices | $1.00 / $5.00, configurable | Demo amounts; $1.00 clears Stripe's per-currency minimums after conversion (EUR €0.50 ≈ $0.54, CHF 0.50 ≈ $0.60) |
 | Crypto gateway | NOWPayments (Cryptomus fallback) | Non-custodial, sandbox, USDC/USDT on Solana/Arbitrum |
 | Inactivity | API requests only reset the 24h timer; free + expired-paid users affected; paid users with active grant exempt | User decision |
 | Warning timing | Email at 23h inactivity, delete at 24h | User decision |
@@ -291,7 +292,7 @@ payments
 ## 11. Open Items
 
 1. Verify NOWPayments (or Cryptomus) at implementation: exact USDC/USDT support on
-   Solana/Arbitrum, sandbox availability, minimum invoice amounts vs our $0.01/$0.10 prices.
+   Solana/Arbitrum, sandbox availability, minimum invoice amounts vs our $1.00/$5.00 prices.
 2. Production values for plans/prices (whenever the demo goes live).
 3. Buy postapi.help and verify it in Resend (purchase, DNS records, and
    resend.com/domains verification all pending). Dev uses `onboarding@resend.dev` until then.

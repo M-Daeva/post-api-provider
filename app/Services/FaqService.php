@@ -30,7 +30,7 @@ class FaqService
             ],
             [
                 'question' => 'How much does the paid plan cost?',
-                'answer' => 'Plans are bought with a one-time payment: $0.01 for 30 days of access or $0.10 for 365 days. There is no automatic renewal. Prices are demo amounts and can be changed in the application configuration.',
+                'answer' => 'Plans are bought with a one-time payment: $0.5 for 30 days of access or $0.10 for 365 days. There is no automatic renewal. Prices are demo amounts and can be changed in the application configuration.',
             ],
             [
                 'question' => 'Which payment methods are supported?',
