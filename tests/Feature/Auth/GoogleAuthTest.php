@@ -37,7 +37,8 @@ test('first google sign in registers the user without a password and sends a wel
 
     $user = User::where('email', 'jane@example.com')->first();
 
-    expect($user->password)->toBeNull();
+    expect($user->password)->toBeNull()
+        ->and($user->email_verified_at)->not->toBeNull();
 
     Notification::assertSentTo($user, WelcomeNotification::class);
 });

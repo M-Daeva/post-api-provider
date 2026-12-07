@@ -55,8 +55,13 @@ class GoogleAuthController extends Controller
                 'email' => $googleUser->getEmail(),
                 'google_id' => $googleUser->getId(),
                 'password' => null,
-                'email_verified_at' => now(),
             ]);
+
+            /*
+             * Google has already verified the email, so no verification step is
+             * needed for OAuth sign-ups.
+             */
+            $user->forceFill(['email_verified_at' => now()])->save();
 
             $user->notify(new WelcomeNotification);
         } elseif ($user->google_id === null) {

@@ -83,3 +83,18 @@ test('correct password must be provided to delete account', function () {
 
     $this->assertNotNull($user->fresh());
 });
+
+test('google user can delete their account without a password', function () {
+    $user = User::factory()->google()->create();
+
+    $response = $this
+        ->actingAs($user)
+        ->delete('/profile');
+
+    $response
+        ->assertSessionHasNoErrors()
+        ->assertRedirect('/');
+
+    $this->assertGuest();
+    $this->assertNull($user->fresh());
+});

@@ -285,12 +285,15 @@ payments
 | Key policy | One active key per user, regenerable | Simplicity |
 | Post seeding | dummyjson posts 1–30 snapshot at first key creation; added posts continue ids from 31 | Per spec; offline-safe via bundled fallback |
 | Theming | Dark theme as default + light theme; Tailwind class strategy; choice kept in localStorage | User request (dark default); localStorage keeps it per-browser with no server state |
+| Mail provider | Resend over SMTP in production; dev keeps Mailpit and additionally sends through the Resend HTTP API (SMTP egress is blocked on the dev network) | Simple transports (no extra package); generous free tier; API path lets demo emails reach the owner's inbox from dev |
+| Sending domain | postapi.help (planned — not yet purchased) | User choice; production `MAIL_FROM_ADDRESS=postapi@postapi.help` |
 
 ## 11. Open Items
 
 1. Verify NOWPayments (or Cryptomus) at implementation: exact USDC/USDT support on
    Solana/Arbitrum, sandbox availability, minimum invoice amounts vs our $0.01/$0.10 prices.
 2. Production values for plans/prices (whenever the demo goes live).
-3. Production mail provider (Resend / Postmark / Mailgun / SES).
-4. App name, domain, branding.
+3. Buy postapi.help and verify it in Resend (purchase, DNS records, and
+   resend.com/domains verification all pending). Dev uses `onboarding@resend.dev` until then.
+4. App name, branding.
 5. Optional: also email on final account deletion (spec currently emails the warning only).

@@ -2,6 +2,10 @@
 
 namespace App\Providers;
 
+use App\Services\ResendApiTransport;
+use Illuminate\Foundation\DevCommands;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Process;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -19,6 +23,24 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        //
+        Mail::extend('resend-api', fn (array $config) => new ResendApiTransport(
+            apiKey: (string) ($config['key'] ?? ''),
+            apiUrl: (string) ($config['api_url'] ?? 'https://api.resend.com'),
+            mailpitUrl: (string) ($config['mailpit_url'] ?? 'http://127.0.0.1:8025'),
+        ));
+
+        if (app()->runningInConsole() && $this->mailpitIsAvailable()) {
+            DevCommands::register('mailpit --smtp 127.0.0.1:2525 --listen 127.0.0.1:8025', 'mail');
+        }
+    }
+
+    /**
+     * Check whether the mailpit binary is installed and available on the PATH.
+     */
+    private function mailpitIsAvailable(): bool
+    {
+        static $available = null;
+
+        return $available ??= Process::run('command -v mailpit')->successful();
     }
 }

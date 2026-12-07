@@ -65,6 +65,13 @@ return [
             'transport' => 'resend',
         ],
 
+        'resend-api' => [
+            'transport' => 'resend-api',
+            'key' => env('RESEND_API_KEY'),
+            'api_url' => env('RESEND_API_URL', 'https://api.resend.com'),
+            'mailpit_url' => env('MAILPIT_HTTP_URL', 'http://127.0.0.1:8025'),
+        ],
+
         'sendmail' => [
             'transport' => 'sendmail',
             'path' => env('MAIL_SENDMAIL_PATH', '/usr/sbin/sendmail -bs -i'),

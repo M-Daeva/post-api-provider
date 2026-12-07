@@ -39,14 +39,19 @@ class ProfileController extends Controller
 
     /**
      * Delete the user's account.
+     *
+     * Password confirmation is only required for accounts that have a password
+     * (Google accounts are deleted without one).
      */
     public function destroy(Request $request): RedirectResponse
     {
-        $request->validateWithBag('userDeletion', [
-            'password' => ['required', 'current_password'],
-        ]);
-
         $user = $request->user();
+
+        if ($user->hasPassword()) {
+            $request->validateWithBag('userDeletion', [
+                'password' => ['required', 'current_password'],
+            ]);
+        }
 
         Auth::logout();
 
