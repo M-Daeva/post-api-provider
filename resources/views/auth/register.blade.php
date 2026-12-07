@@ -56,4 +56,6 @@
             </x-primary-button>
         </div>
     </form>
+
+    @include('partials.google-auth')
 </x-guest-layout>

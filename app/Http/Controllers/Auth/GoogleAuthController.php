@@ -29,7 +29,9 @@ class GoogleAuthController extends Controller
     {
         try {
             $googleUser = Socialite::driver('google')->user();
-        } catch (Exception) {
+        } catch (Exception $exception) {
+            report($exception);
+
             return redirect()->route('login')->withErrors([
                 'google' => 'Unable to sign in with Google. Please try again.',
             ]);
