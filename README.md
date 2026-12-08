@@ -10,7 +10,7 @@ A Laravel application that provides a **private, dummyjson-compatible posts API*
 - **Tiers** — free: 5 requests/min; paid: 20 requests/min, bought with one-time payments (Stripe Checkout in test mode, or self-custody USDC/USDT on Solana/Arbitrum).
 - **Inactivity cleanup** — free (or expired-paid) accounts are hard-deleted after 24h without API requests, with a warning email at 23h.
 - **Docs** — static documentation page (`/docs`) and Swagger UI (`/docs/api`) via l5-swagger.
-- **Support chatbot** — Gemini-powered site widget with a static FAQ fallback.
+- **Support chatbot** — site widget answering from a static keyword-matched FAQ.
 - **Emails** — queued notifications: welcome, API key created, payment received, deletion warning.
 - **Theming** — dark by default, with a light-mode toggle kept in `localStorage`.
 
