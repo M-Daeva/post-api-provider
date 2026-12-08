@@ -1,58 +1,55 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# Post API Provider
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+A Laravel application that provides a **private, dummyjson-compatible posts API** to developers. Every user gets their own instance of the posts dataset (30 posts snapshotted from dummyjson at API key creation), accessed with a personal API key.
 
-## About Laravel
+## Features
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+- **Posts API** — `GET /api/posts`, `GET /api/posts/{id}`, `POST /api/posts/add` with response shapes that mirror [dummyjson](https://dummyjson.com/docs/posts) exactly.
+- **Auth** — registration with login + email + password, or Google sign-in (Laravel Socialite).
+- **API keys** — one active key per user (`pk_live_...`), hashed at rest, plaintext shown once.
+- **Tiers** — free: 5 requests/min; paid: 20 requests/min, bought with one-time payments (Stripe Checkout in test mode, or self-custody USDC/USDT on Solana/Arbitrum).
+- **Inactivity cleanup** — free (or expired-paid) accounts are hard-deleted after 24h without API requests, with a warning email at 23h.
+- **Docs** — static documentation page (`/docs`) and Swagger UI (`/docs/api`) via l5-swagger.
+- **Support chatbot** — Gemini-powered site widget with a static FAQ fallback.
+- **Emails** — queued notifications: welcome, API key created, payment received, deletion warning.
+- **Theming** — dark by default, with a light-mode toggle kept in `localStorage`.
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+## Quickstart
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
-
-## Learning Laravel
-
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
-
-In addition, [Laracasts](https://laracasts.com) contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
-
-You can also watch bite-sized lessons with real-world projects on [Laravel Learn](https://laravel.com/learn), where you will be guided through building a Laravel application from scratch while learning PHP fundamentals.
-
-## Agentic Development
-
-Laravel's predictable structure and conventions make it ideal for AI coding agents like Claude Code, Cursor, and GitHub Copilot. Install [Laravel Boost](https://laravel.com/docs/ai) to supercharge your AI workflow:
+Requirements: PHP ^8.3, Composer, Bun.
 
 ```bash
-composer require laravel/boost --dev
-
-php artisan boost:install
+composer install
+cp .env.example .env
+php artisan key:generate
+touch database/database.sqlite
+php artisan migrate
+bun install
+bun run build
+composer run dev
 ```
 
-Boost provides your agent 15+ tools and skills that help agents build Laravel applications while following best practices.
+`composer run dev` runs the dev server, queue worker, Vite, and (if installed) Mailpit via Laravel's dev commands.
 
-## Contributing
+## Testing
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+```bash
+php artisan test
+```
 
-## Code of Conduct
+The Pest feature suite covers auth, API keys, the posts API, rate limiting, payments (Stripe + on-chain), the inactivity purge, the chat widget, emails, and theming.
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+## Documentation
 
-## Security Vulnerabilities
+- **[SPEC.md](SPEC.md)** — product specification, data model, and decisions log.
+- **`/docs`** — user-facing API documentation (in-app).
+- **`/docs/api`** — interactive Swagger (OpenAPI 3.0) UI (in-app).
+- **DEVELOPMENT.md** — maintainer dev guide (local-only, not committed).
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+## Tech stack
+
+Laravel 13 · Blade + Tailwind CSS (dark-mode class strategy) + Alpine.js + Vite · SQLite (dev) / MySQL or Postgres (prod) · Stripe PHP · laravel/socialite · darkaonline/l5-swagger
 
 ## License
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+MIT.

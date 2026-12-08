@@ -1,8 +1,8 @@
 {
     "$schema": "https://getcomposer.org/schema.json",
-    "name": "laravel/laravel",
+    "name": "post-api-provider/post-api-provider",
     "type": "project",
-    "description": "The skeleton application for the Laravel framework.",
+    "description": "Private dummyjson-compatible posts API with API keys, one-time payments, and an AI support chatbot.",
     "keywords": [
         "laravel",
         "framework"
