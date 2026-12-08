@@ -12,7 +12,7 @@
 
         <div id="chat-messages" class="flex h-80 flex-col gap-3 overflow-y-auto bg-gray-50 p-4 text-sm dark:bg-gray-950">
             <div class="max-w-[85%] self-start rounded-lg bg-white p-3 text-gray-800 shadow-sm ring-1 ring-gray-200 dark:bg-gray-800 dark:text-gray-200 dark:ring-gray-700">
-                Hi! 👋 Ask me anything about registration, payments or the API.
+                Hi! 👋 Ask me anything about registration, passwords, payments or the API.
             </div>
         </div>
 

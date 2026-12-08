@@ -17,6 +17,14 @@ class FaqService
                 'answer' => 'You can register with a login, email address and password, or sign up with your Google account using the "Continue with Google" button on the login page. Registration is free.',
             ],
             [
+                'question' => 'I forgot my password. How do I reset it?',
+                'answer' => 'Click "Forgot your password?" on the login page and enter your email address. We will email you a link to set a new password. If you signed up with Google, just use "Continue with Google" — Google accounts do not have a password stored with us.',
+            ],
+            [
+                'question' => 'How does the service work?',
+                'answer' => 'Sign up for a free account, create an API key on your dashboard, then call the API with the X-API-Key header. You can list, read and add posts with GET /api/posts, GET /api/posts/{id} and POST /api/posts/add. Free keys allow 5 requests per minute, paid keys 20.',
+            ],
+            [
                 'question' => 'How do I get an API key?',
                 'answer' => 'Sign in and open your dashboard, then click "Create API key". Your key is shown exactly once, so copy it immediately. You can regenerate it at any time from the dashboard.',
             ],
@@ -29,8 +37,8 @@ class FaqService
                 'answer' => 'Free API keys can make up to 5 requests per minute. Keys with an active paid plan can make up to 20 requests per minute. When you exceed the limit you will receive a 429 response with a Retry-After header.',
             ],
             [
-                'question' => 'How much does the paid plan cost?',
-                'answer' => 'Plans are bought with a one-time payment: $0.5 for 30 days of access or $0.10 for 365 days. There is no automatic renewal. Prices are demo amounts and can be changed in the application configuration.',
+                'question' => 'How much does the paid plan cost? What are the prices?',
+                'answer' => 'Plans are bought with a one-time payment: $1 for 30 days of access or $5 for 365 days. There is no automatic renewal. Prices are demo amounts and can be changed in the application configuration.',
             ],
             [
                 'question' => 'Which payment methods are supported?',
@@ -56,16 +64,18 @@ class FaqService
     }
 
     /**
-     * Pick the FAQ entry whose text shares the most keywords with the
-     * question. Returns a fallback message when nothing matches.
+     * Pick the FAQ entry that best matches the question. A match needs at
+     * least one keyword shared with the entry question or two keywords
+     * found in its answer; otherwise a fallback message is returned.
      */
     public function answer(string $question): string
     {
+        $keywords = $this->keywords($question);
         $bestAnswer = null;
         $bestScore = 0;
 
         foreach ($this->entries() as $entry) {
-            $score = $this->score($question, $entry['question'].' '.$entry['answer']);
+            $score = $this->score($keywords, $entry['question'], $entry['answer']);
 
             if ($score > $bestScore) {
                 $bestAnswer = $entry['answer'];
@@ -73,16 +83,31 @@ class FaqService
             }
         }
 
-        return $bestAnswer ?? 'I could not find an answer to that question. Please check the documentation page or try asking about registration, payments, API keys, or rate limits.';
+        if ($bestAnswer === null || $bestScore < 2) {
+            return 'I could not find an answer to that question. Please check the documentation page or try asking about registration, password reset, payments, API keys, or rate limits.';
+        }
+
+        return $bestAnswer;
     }
 
-    private function score(string $question, string $text): int
+    /**
+     * Score an entry against the question keywords. A keyword shared with
+     * the entry question is a strong signal (3 points), one found only in
+     * the answer is weaker (1 point).
+     *
+     * @param  array<int, string>  $keywords
+     */
+    private function score(array $keywords, string $entryQuestion, string $entryAnswer): int
     {
+        $questionWords = $this->keywords($entryQuestion);
+        $answerWords = $this->keywords($entryAnswer);
         $score = 0;
 
-        foreach ($this->keywords($question) as $word) {
-            if (stripos($text, $word) !== false) {
-                $score++;
+        foreach ($keywords as $keyword) {
+            if ($this->matchesAny($keyword, $questionWords)) {
+                $score += 3;
+            } elseif ($this->matchesAny($keyword, $answerWords)) {
+                $score += 1;
             }
         }
 
@@ -90,13 +115,50 @@ class FaqService
     }
 
     /**
+     * Whether a keyword matches one of the entry words, tolerating light
+     * variants: "passwords" matches "password", "forgot" matches
+     * "forgotten".
+     *
+     * @param  array<int, string>  $words
+     */
+    private function matchesAny(string $keyword, array $words): bool
+    {
+        foreach ($words as $word) {
+            if ($keyword === $word || str_starts_with($keyword, $word) || str_starts_with($word, $keyword)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Lowercase words longer than 2 characters, without filler/pronoun
+     * words that would only add noise to the scoring. Apostrophes split
+     * words so that "what's" becomes "what" and "s", not one token.
+     *
      * @return array<int, string>
      */
     private function keywords(string $text): array
     {
         return array_values(array_filter(
-            str_word_count(strtolower($text), 1),
-            fn (string $word) => strlen($word) > 2,
+            str_word_count(str_replace("'", ' ', strtolower($text)), 1),
+            fn (string $word) => ! in_array($word, self::STOP_WORDS, true) && strlen($word) > 2,
         ));
     }
+
+    /**
+     * @var array<int, string>
+     */
+    private const STOP_WORDS = [
+        'a', 'an', 'the', 'and', 'or', 'but', 'for', 'nor', 'so',
+        'i', 'me', 'my', 'we', 'our', 'us', 'you', 'your', 'it', 'its', 'they', 'them', 'their',
+        'is', 'are', 'was', 'were', 'be', 'been', 'being', 'am',
+        'do', 'does', 'did', 'done',
+        'have', 'has', 'had', 'having',
+        'will', 'would', 'shall', 'should', 'can', 'could', 'may', 'might', 'must',
+        'to', 'of', 'in', 'on', 'at', 'with', 'about', 'from', 'as', 'than',
+        'that', 'this', 'these', 'those', 'there', 'here',
+        'not', 'no', 'yes', 'when', 'where', 'which', 'who', 'why', 'what', 'how', 'if',
+    ];
 }
