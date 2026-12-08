@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 use Symfony\Component\Mailer\Exception\TransportException;
 use Symfony\Component\Mailer\SentMessage;
@@ -51,17 +52,25 @@ class ResendApiTransport extends AbstractTransport
             ));
         }
 
-        $this->mirrorToMailpit($email);
+        try {
+            $this->mirrorToMailpit($email);
 
-        if ($this->apiKey === '') {
-            return;
+            if ($this->apiKey === '') {
+                return;
+            }
+
+            $response = Http::withHeaders([
+                'Authorization' => 'Bearer '.$this->apiKey,
+                'Idempotency-Key' => $message->getMessageId(),
+            ])->acceptJson()
+                ->post(rtrim($this->apiUrl, '/').'/emails', $this->resendPayload($email));
+        } catch (ConnectionException $e) {
+            throw new TransportException(sprintf(
+                'The "%s" transport could not connect to an HTTP endpoint: %s',
+                (string) $this,
+                $e->getMessage(),
+            ), 0, $e);
         }
-
-        $response = Http::withHeaders([
-            'Authorization' => 'Bearer '.$this->apiKey,
-            'Idempotency-Key' => $message->getMessageId(),
-        ])->acceptJson()
-            ->post(rtrim($this->apiUrl, '/').'/emails', $this->resendPayload($email));
 
         if ($response->failed()) {
             throw new TransportException(

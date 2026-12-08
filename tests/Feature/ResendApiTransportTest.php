@@ -45,7 +45,22 @@ test('resend api errors abort the message send', function () {
     config()->set('mail.mailers.resend-api.key', 're_test_key');
 
     Http::fake([
+        '127.0.0.1:8025/*' => Http::response(),
         'api.resend.com/*' => Http::response(['message' => 'unauthorized'], 401),
+    ]);
+
+    $user = User::factory()->create();
+
+    expect(fn () => $user->notify(new WelcomeNotification))
+        ->toThrow(TransportException::class);
+});
+
+test('connection failures are wrapped as transport exceptions', function () {
+    config()->set('mail.mailers.resend-api.key', 're_test_key');
+
+    Http::fake([
+        '127.0.0.1:8025/*' => Http::response(),
+        'api.resend.com/*' => Http::failedConnection(),
     ]);
 
     $user = User::factory()->create();
