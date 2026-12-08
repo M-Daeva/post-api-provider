@@ -29,8 +29,12 @@ class AppServiceProvider extends ServiceProvider
             mailpitUrl: (string) ($config['mailpit_url'] ?? 'http://127.0.0.1:8025'),
         ));
 
-        if (app()->runningInConsole() && $this->mailpitIsAvailable()) {
-            DevCommands::register('mailpit --smtp 127.0.0.1:2525 --listen 127.0.0.1:8025', 'mail');
+        if (app()->runningInConsole()) {
+            DevCommands::register('php artisan schedule:work', 'scheduler');
+
+            if ($this->mailpitIsAvailable()) {
+                DevCommands::register('mailpit --smtp 127.0.0.1:2525 --listen 127.0.0.1:8025', 'mail');
+            }
         }
     }
 

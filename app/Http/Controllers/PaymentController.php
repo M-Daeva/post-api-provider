@@ -7,7 +7,7 @@ use App\Enums\PaymentProvider;
 use App\Enums\PaymentStatus;
 use App\Enums\Plan;
 use App\Models\Payment;
-use App\Services\NowPaymentsGateway;
+use App\Services\OnchainGateway;
 use App\Services\PaymentService;
 use App\Services\StripeGateway;
 use Illuminate\Http\JsonResponse;
@@ -15,7 +15,6 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
-use RuntimeException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Throwable;
 
@@ -36,7 +35,7 @@ class PaymentController extends Controller
 
         return view('checkout-crypto', [
             'plan' => $plan,
-            'payCurrencies' => config('services.nowpayments.pay_currencies'),
+            'payCurrencies' => config('services.onchain.pay_currencies'),
         ]);
     }
 
@@ -73,48 +72,44 @@ class PaymentController extends Controller
     }
 
     /**
-     * Create a NOWPayments invoice and show the payment page.
+     * Create a pending on-chain crypto payment and show its payment page.
      */
     public function payByCrypto(Request $request, string $plan): RedirectResponse
     {
         $plan = $this->resolvePlan($plan);
-        $gateway = app(NowPaymentsGateway::class);
 
         $validated = $request->validate([
-            'pay_currency' => ['required', Rule::in(array_keys(config('services.nowpayments.pay_currencies')))],
+            'pay_currency' => ['required', Rule::in(array_keys(config('services.onchain.pay_currencies')))],
         ]);
 
-        if (! $gateway->isConfigured()) {
+        $option = config('services.onchain.pay_currencies.'.$validated['pay_currency']);
+
+        if (! filled($option['address'] ?? null)) {
             return back()->withErrors([
-                'payment' => 'Crypto payments are not configured (NOWPAYMENTS_API_KEY is missing).',
+                'payment' => 'Crypto payments are not configured (no wallet address is set for this currency).',
             ]);
         }
 
+        $providerData = [
+            'pay_currency' => $validated['pay_currency'],
+            'currency' => $option['currency'],
+            'network' => $option['network'],
+            'address' => $option['address'],
+        ];
+
+        if ($option['network'] === 'solana') {
+            $providerData['balance_start'] = app(OnchainGateway::class)
+                ->snapshotSolanaBalance((string) $option['address'], (string) $option['token']);
+        }
+
         $payment = $request->user()->payments()->create([
-            'provider' => PaymentProvider::NowPayments,
+            'provider' => PaymentProvider::Onchain,
             'method' => PaymentMethod::Crypto,
             'plan' => $plan,
             'amount' => $plan->price(),
             'currency' => 'USD',
             'status' => PaymentStatus::Pending,
-        ]);
-
-        try {
-            $invoice = $gateway->createInvoice($payment, $validated['pay_currency']);
-        } catch (RuntimeException $e) {
-            $payment->update(['status' => PaymentStatus::Failed]);
-
-            return back()->withErrors(['payment' => $e->getMessage()]);
-        }
-
-        $payment->update([
-            'provider_ref' => $invoice['id'] ?? null,
-            'provider_data' => [
-                'payment_id' => $invoice['payment_id'] ?? null,
-                'pay_address' => $invoice['pay_address'] ?? null,
-                'pay_amount' => $invoice['pay_amount'] ?? null,
-                'pay_currency' => $invoice['pay_currency'] ?? null,
-            ],
+            'provider_data' => $providerData,
         ]);
 
         return redirect()->route('payments.show', $payment);
@@ -132,7 +127,7 @@ class PaymentController extends Controller
         return view('payment', [
             'payment' => $payment,
             'payCurrencyLabel' => $payCurrency !== null
-                ? (config('services.nowpayments.pay_currencies.'.$payCurrency) ?? $payCurrency)
+                ? (config('services.onchain.pay_currencies.'.$payCurrency.'.label') ?? $payCurrency)
                 : null,
         ]);
     }
@@ -194,7 +189,7 @@ class PaymentController extends Controller
         try {
             $status = match ($payment->provider) {
                 PaymentProvider::Stripe => $this->refreshStripePayment($payment),
-                PaymentProvider::NowPayments => $this->refreshCryptoPayment($payment),
+                PaymentProvider::Onchain => $this->refreshCryptoPayment($payment),
             };
 
             match ($status) {
@@ -221,20 +216,7 @@ class PaymentController extends Controller
 
     private function refreshCryptoPayment(Payment $payment): string
     {
-        $paymentId = $payment->provider_data['payment_id'] ?? null;
-
-        if ($paymentId === null) {
-            return 'pending';
-        }
-
-        $response = app(NowPaymentsGateway::class)->getPayment((string) $paymentId);
-
-        return match ($response['payment_status'] ?? null) {
-            'finished' => 'paid',
-            'failed', 'refunded' => 'failed',
-            'expired' => 'expired',
-            default => 'pending',
-        };
+        return app(OnchainGateway::class)->checkPayment($payment)['status'];
     }
 
     private function authorizePayment(Payment $payment): void

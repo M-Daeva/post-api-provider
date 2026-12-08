@@ -38,29 +38,30 @@
 
                     @if (auth()->user()?->activeGrant()?->plan === $plan)
                         <div class="mt-8 rounded-md bg-green-50 p-4 text-center text-sm font-medium text-green-700 ring-1 ring-green-200 dark:bg-green-500/10 dark:text-green-300 dark:ring-green-500/40">
-                            Active until {{ auth()->user()->activeGrant()->expires_at->format('Y-m-d') }}
-                        </div>
-                    @else
-                        <div class="mt-8 space-y-3">
-                            <form method="POST" action="{{ route('payments.card', ['plan' => $plan->value]) }}">
-                                @csrf
-                                <button type="submit" class="w-full rounded-md bg-indigo-600 px-4 py-3 text-sm font-semibold text-white shadow-sm hover:bg-indigo-500">
-                                    Pay by card
-                                </button>
-                            </form>
-
-                            <a href="{{ route('checkout.crypto', ['plan' => $plan->value]) }}" class="block w-full rounded-md bg-white px-4 py-3 text-center text-sm font-semibold text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 hover:bg-gray-50 dark:bg-gray-800 dark:text-gray-100 dark:ring-gray-600 dark:hover:bg-gray-700">
-                                Pay with crypto
-                            </a>
-
-                            @if (! config('services.stripe.secret'))
-                                <p class="text-xs text-amber-600 dark:text-amber-400">Card payments not configured yet (STRIPE_KEY / STRIPE_SECRET).</p>
-                            @endif
-                            @if (! config('services.nowpayments.api_key'))
-                                <p class="text-xs text-amber-600 dark:text-amber-400">Crypto payments not configured yet (NOWPAYMENTS_API_KEY).</p>
-                            @endif
+                            Active until {{ auth()->user()->activeGrant()->expires_at->format('Y-m-d') }}.
+                            Paying again extends it by {{ $plan->durationDays() }} more days.
                         </div>
                     @endif
+
+                    <div class="mt-8 space-y-3">
+                        <form method="POST" action="{{ route('payments.card', ['plan' => $plan->value]) }}">
+                            @csrf
+                            <button type="submit" class="w-full rounded-md bg-indigo-600 px-4 py-3 text-sm font-semibold text-white shadow-sm hover:bg-indigo-500">
+                                Pay by card
+                            </button>
+                        </form>
+
+                        <a href="{{ route('checkout.crypto', ['plan' => $plan->value]) }}" class="block w-full rounded-md bg-white px-4 py-3 text-center text-sm font-semibold text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 hover:bg-gray-50 dark:bg-gray-800 dark:text-gray-100 dark:ring-gray-600 dark:hover:bg-gray-700">
+                            Pay with crypto
+                        </a>
+
+                        @if (! config('services.stripe.secret'))
+                            <p class="text-xs text-amber-600 dark:text-amber-400">Card payments not configured yet (STRIPE_KEY / STRIPE_SECRET).</p>
+                        @endif
+                        @if (! collect(config('services.onchain.pay_currencies'))->contains(fn ($option) => filled($option['address'] ?? null)))
+                            <p class="text-xs text-amber-600 dark:text-amber-400">Crypto payments not configured yet (ONCHAIN_*_ADDRESS).</p>
+                        @endif
+                    </div>
                 </div>
             @endforeach
         </div>

@@ -47,22 +47,60 @@ return [
         'webhook_secret' => env('STRIPE_WEBHOOK_SECRET'),
     ],
 
-    'nowpayments' => [
-        'api_key' => env('NOWPAYMENTS_API_KEY'),
-        'ipn_secret' => env('NOWPAYMENTS_IPN_SECRET'),
-        'base_url' => env('NOWPAYMENTS_BASE_URL', 'https://api-sandbox.nowpayments.io'),
+    'onchain' => [
+        // Self-custody crypto acceptance: payments are detected directly on the
+        // blockchain (no processor, no KYC). Funds land in the store's own wallet.
         'pay_currencies' => [
-            'usdcsol' => 'USDC (Solana)',
-            'usdtsol' => 'USDT (Solana)',
-            'usdcarb' => 'USDC (Arbitrum)',
-            'usdtarb' => 'USDT (Arbitrum)',
+            'usdcsol' => [
+                'label' => 'USDC (Solana)',
+                'currency' => 'USDC',
+                'network' => 'solana',
+                'decimals' => 6,
+                'token' => 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v',
+                'address' => env('ONCHAIN_USDC_SOL_ADDRESS'),
+            ],
+            'usdtsol' => [
+                'label' => 'USDT (Solana)',
+                'currency' => 'USDT',
+                'network' => 'solana',
+                'decimals' => 6,
+                'token' => 'Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB',
+                'address' => env('ONCHAIN_USDT_SOL_ADDRESS'),
+            ],
+            'usdcarb' => [
+                'label' => 'USDC (Arbitrum)',
+                'currency' => 'USDC',
+                'network' => 'arbitrum',
+                'decimals' => 6,
+                'token' => '0xaf88d065e77c8cC2239327C5EDb3A432268e5831',
+                'address' => env('ONCHAIN_USDC_ARB_ADDRESS'),
+            ],
+            'usdtarb' => [
+                'label' => 'USDT (Arbitrum)',
+                'currency' => 'USDT',
+                'network' => 'arbitrum',
+                'decimals' => 6,
+                'token' => '0xFd086bC7CD5C481DCC9C85ebE478A1C0b69FCbb9',
+                'address' => env('ONCHAIN_USDT_ARB_ADDRESS'),
+            ],
         ],
-    ],
-
-    'gemini' => [
-        'api_key' => env('GEMINI_API_KEY'),
-        'model' => env('GEMINI_MODEL', 'gemini-2.5-flash'),
-        'base_url' => env('GEMINI_BASE_URL', 'https://generativelanguage.googleapis.com'),
+        'rpc' => [
+            // Comma-separated endpoint lists; each request falls back to the
+            // next endpoint on failure. The public defaults rate-limit hard and
+            // api.mainnet-beta's signature index has been observed with gaps —
+            // a free-tier Helius/QuickNode endpoint (email signup, no KYC) is
+            // strongly recommended for production.
+            'solana' => array_values(array_filter(array_map(
+                'trim',
+                explode(',', (string) env('ONCHAIN_SOLANA_RPC', 'https://api.mainnet-beta.solana.com')),
+            ))),
+            'arbitrum' => array_values(array_filter(array_map(
+                'trim',
+                explode(',', (string) env('ONCHAIN_ARBITRUM_RPC', 'https://arb1.arbitrum.io/rpc')),
+            ))),
+        ],
+        'expires_after_minutes' => (int) env('ONCHAIN_EXPIRES_AFTER_MINUTES', 1440),
+        'grace_minutes' => (int) env('ONCHAIN_GRACE_MINUTES', 5),
     ],
 
 ];

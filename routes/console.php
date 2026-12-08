@@ -9,3 +9,4 @@ Artisan::command('inspire', function () {
 })->purpose('Display an inspiring quote');
 
 Schedule::command('users:purge-inactive')->everyFifteenMinutes();
+Schedule::command('payments:check-onchain')->everyMinute();

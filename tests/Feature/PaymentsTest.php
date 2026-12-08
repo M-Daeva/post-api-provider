@@ -8,16 +8,11 @@ use App\Models\Payment;
 use App\Models\User;
 use App\Notifications\PaymentReceivedNotification;
 use App\Services\AccessGrantService;
-use App\Services\NowPaymentsGateway;
+use App\Services\OnchainGateway;
 use App\Services\StripeGateway;
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
-
-function signedIpHeader(array $payload, string $secret): string
-{
-    ksort($payload);
-
-    return hash_hmac('sha512', json_encode($payload, JSON_UNESCAPED_SLASHES), $secret);
-}
 
 test('card checkout creates a pending payment and redirects to stripe', function () {
     $user = User::factory()->create();
@@ -57,19 +52,22 @@ test('card checkout returns an error when stripe is not configured', function ()
     $response->assertSessionHasErrors('payment');
 });
 
-test('crypto checkout creates an invoice and stores the payment details', function () {
-    $user = User::factory()->create();
+test('crypto checkout creates a pending onchain payment with the wallet address', function () {
+    config([
+        'services.onchain.pay_currencies.usdcsol.address' => 'SOL:addr123',
+        'services.onchain.rpc.solana' => ['https://solana.rpc.test'],
+    ]);
 
-    $this->mock(NowPaymentsGateway::class, function ($mock) {
-        $mock->shouldReceive('isConfigured')->once()->andReturnTrue();
-        $mock->shouldReceive('createInvoice')->once()->andReturn([
-            'id' => 'inv-1',
-            'payment_id' => 'pay-1',
-            'pay_address' => 'SOL:addr123',
-            'pay_amount' => 0.05,
-            'pay_currency' => 'usdcsol',
-        ]);
-    });
+    Http::preventStrayRequests();
+    Http::fake([
+        'https://solana.rpc.test' => fn (Request $request) => match ($request->data()['method']) {
+            'getTokenAccountsByOwner' => Http::response(['result' => ['value' => [['pubkey' => 'ATA123']]]]),
+            'getTokenAccountBalance' => Http::response(['result' => ['value' => ['uiAmountString' => '0.613438']]]),
+            default => Http::response([], 500),
+        },
+    ]);
+
+    $user = User::factory()->create();
 
     $response = $this->actingAs($user)->post(route('payments.crypto', ['plan' => 'yearly']), [
         'pay_currency' => 'usdcsol',
@@ -79,11 +77,26 @@ test('crypto checkout creates an invoice and stores the payment details', functi
 
     $response->assertRedirect(route('payments.show', $payment));
 
-    expect($payment->provider)->toBe(PaymentProvider::NowPayments);
+    expect($payment->provider)->toBe(PaymentProvider::Onchain);
     expect($payment->method)->toBe(PaymentMethod::Crypto);
-    expect($payment->provider_ref)->toBe('inv-1');
-    expect($payment->provider_data['pay_address'])->toBe('SOL:addr123');
+    expect($payment->status)->toBe(PaymentStatus::Pending);
+    expect($payment->provider_data['address'])->toBe('SOL:addr123');
     expect($payment->provider_data['pay_currency'])->toBe('usdcsol');
+    expect($payment->provider_data['balance_start'])->toBe('0.613438');
+});
+
+test('crypto checkout fails when no wallet address is configured for the currency', function () {
+    config(['services.onchain.pay_currencies.usdcsol.address' => null]);
+
+    $user = User::factory()->create();
+
+    $this->actingAs($user)
+        ->from(route('pricing'))
+        ->post(route('payments.crypto', ['plan' => 'monthly']), [
+            'pay_currency' => 'usdcsol',
+        ])
+        ->assertRedirect(route('pricing'))
+        ->assertSessionHasErrors('payment');
 });
 
 test('crypto checkout rejects an unsupported currency', function () {
@@ -235,79 +248,33 @@ test('an expired stripe session marks the payment expired without a grant', func
     expect($user->grants()->count())->toBe(0);
 });
 
-test('a nowpayments ipn with finished status marks the payment paid and grants the plan', function () {
+test('the status endpoint confirms an onchain payment when a matching transfer is found', function () {
     Notification::fake();
-
-    config([
-        'services.nowpayments.api_key' => 'np-key',
-        'services.nowpayments.ipn_secret' => 'ipn-secret',
-    ]);
 
     $user = User::factory()->create();
     $payment = Payment::factory()->crypto()->create([
         'user_id' => $user->id,
-        'plan' => 'yearly',
+        'plan' => 'monthly',
         'status' => 'pending',
-        'provider_ref' => 'inv-1',
+        'provider_data' => [
+            'pay_currency' => 'usdcsol',
+            'currency' => 'USDC',
+            'network' => 'solana',
+            'address' => 'SOLADDR123',
+        ],
     ]);
 
-    $payload = [
-        'payment_id' => 'pay-1',
-        'invoice_id' => 'inv-1',
-        'order_id' => (string) $payment->id,
-        'payment_status' => 'finished',
-        'pay_currency' => 'usdcsol',
-    ];
+    $this->mock(OnchainGateway::class, function ($mock) {
+        $mock->shouldReceive('checkPayment')->once()->andReturn(['status' => 'paid', 'txid' => 'sig1']);
+    });
 
-    $response = $this->postJson('/webhooks/nowpayments', $payload, [
-        'x-nowpayments-sig' => signedIpHeader($payload, 'ipn-secret'),
-    ]);
-
-    $response->assertOk();
+    $this->actingAs($user)->get(route('payments.status', $payment))
+        ->assertJson(['status' => 'paid', 'paid' => true]);
 
     expect($payment->fresh()->status)->toBe(PaymentStatus::Paid);
     expect($user->fresh()->hasActivePaidPeriod())->toBeTrue();
 
     Notification::assertSentTo($user, PaymentReceivedNotification::class);
-});
-
-test('a nowpayments ipn with invalid signature is rejected with 401', function () {
-    config([
-        'services.nowpayments.api_key' => 'np-key',
-        'services.nowpayments.ipn_secret' => 'ipn-secret',
-    ]);
-
-    $this->postJson('/webhooks/nowpayments', ['payment_status' => 'finished'], [
-        'x-nowpayments-sig' => 'invalid',
-    ])->assertStatus(401);
-});
-
-test('a nowpayments ipn with failed status marks the payment failed without a grant', function () {
-    config([
-        'services.nowpayments.api_key' => 'np-key',
-        'services.nowpayments.ipn_secret' => 'ipn-secret',
-    ]);
-
-    $user = User::factory()->create();
-    $payment = Payment::factory()->crypto()->create([
-        'user_id' => $user->id,
-        'status' => 'pending',
-        'provider_ref' => 'inv-1',
-    ]);
-
-    $payload = [
-        'payment_id' => 'pay-1',
-        'invoice_id' => 'inv-1',
-        'order_id' => (string) $payment->id,
-        'payment_status' => 'failed',
-    ];
-
-    $this->postJson('/webhooks/nowpayments', $payload, [
-        'x-nowpayments-sig' => signedIpHeader($payload, 'ipn-secret'),
-    ])->assertOk();
-
-    expect($payment->fresh()->status)->toBe(PaymentStatus::Failed);
-    expect($user->grants()->count())->toBe(0);
 });
 
 test('a new payment extends an existing active paid period', function () {
