@@ -26,10 +26,10 @@
                 <fieldset>
                     <legend class="text-sm font-medium text-gray-900 dark:text-gray-100">Choose network</legend>
                     <div class="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        @foreach ($payCurrencies as $code => $label)
+                        @foreach ($payCurrencies as $code => $option)
                             <label class="flex items-center gap-3 rounded-md border border-gray-300 p-3 text-sm hover:bg-gray-50 cursor-pointer dark:border-gray-700 dark:hover:bg-gray-800">
                                 <input type="radio" name="pay_currency" value="{{ $code }}" class="h-4 w-4 border-gray-300 text-indigo-600 focus:ring-indigo-500 dark:border-gray-600" @checked($loop->first)>
-                                {{ $label }}
+                                {{ $option['label'] }}
                             </label>
                         @endforeach
                     </div>
@@ -45,8 +45,8 @@
             </form>
 
             <p class="mt-6 text-xs text-gray-500 dark:text-gray-400">
-                You will receive a deposit address. Send the exact amount in the chosen currency —
-                access is granted automatically once the payment confirms.
+                You will be shown a deposit address — send the exact amount from your own wallet and
+                access is granted automatically once the transfer is detected on-chain.
             </p>
         </div>
     </div>

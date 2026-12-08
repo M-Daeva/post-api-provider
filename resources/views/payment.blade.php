@@ -33,21 +33,26 @@
                     </div>
 
                     @if ($payment->status->value === 'pending')
-                        @if ($payment->provider->value === 'nowpayments')
+                        @if ($payment->provider->value === 'onchain')
                             <div class="rounded-lg bg-gray-50 p-4 space-y-3 dark:bg-gray-800">
                                 <p class="text-sm text-gray-700 dark:text-gray-300">
-                                    Send <span class="font-semibold">{{ $payment->provider_data['pay_amount'] ?? '—' }} {{ $payCurrencyLabel }}</span>
-                                    to the address below:
+                                    Send exactly <span class="font-semibold">${{ number_format((float) $payment->amount, 2) }}</span>
+                                    in {{ $payCurrencyLabel }} to the address below:
                                 </p>
 
-                                <div class="flex items-center gap-2">
-                                    <code id="pay-address" class="flex-1 break-all rounded bg-gray-900 p-3 text-sm text-gray-100 dark:bg-gray-950">{{ $payment->provider_data['pay_address'] ?? '—' }}</code>
-                                    <button type="button" onclick="navigator.clipboard.writeText(document.getElementById('pay-address').textContent)" class="rounded-md bg-white px-3 py-2 text-sm font-medium text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 hover:bg-gray-50 dark:bg-gray-900 dark:text-gray-100 dark:ring-gray-600 dark:hover:bg-gray-700">
-                                        Copy
-                                    </button>
-                                </div>
+                                @if ($payment->provider_data['address'] ?? null)
+                                    <div class="flex items-center gap-2">
+                                        <code id="pay-address" class="flex-1 break-all rounded bg-gray-900 p-3 text-sm text-gray-100 dark:bg-gray-950">{{ $payment->provider_data['address'] }}</code>
+                                        <button type="button" onclick="navigator.clipboard.writeText(document.getElementById('pay-address').textContent)" class="rounded-md bg-white px-3 py-2 text-sm font-medium text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 hover:bg-gray-50 dark:bg-gray-900 dark:text-gray-100 dark:ring-gray-600 dark:hover:bg-gray-700">
+                                            Copy
+                                        </button>
+                                    </div>
+                                @endif
 
-                                <p class="text-xs text-gray-500 dark:text-gray-400">The page checks the payment status automatically every 5 seconds.</p>
+                                <p class="text-xs text-gray-500 dark:text-gray-400">
+                                    Access is granted automatically once the transfer is detected (checks run every minute,
+                                    and this page also polls every 5 seconds). Unpaid invoices expire after 24 hours.
+                                </p>
                             </div>
                         @elseif ($payment->provider->value === 'stripe')
                             <div class="rounded-lg bg-gray-50 p-4 space-y-3 dark:bg-gray-800">

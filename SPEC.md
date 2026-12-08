@@ -115,9 +115,12 @@ user-facing auth (no login required for API calls).
   ($0.50 USD is rejected for EUR cards — €0.50 min ≈ $0.54).
 - **Card payments**: Stripe Checkout (test mode by default). Webhook
   `checkout.session.completed` → mark payment paid → create/merge access grant.
-- **Crypto payments**: NOWPayments (recommended; Cryptomus as fallback). The user
-  pays the USD amount in USDC/USDT on Solana or Arbitrum (cheap networks); the
-  gateway IPN webhook confirms → same grant flow. Sandbox/test keys by default.
+- **Crypto payments**: self-custody on-chain acceptance (no processor, no KYC;
+  replaced NOWPayments → Cryptomus on 2026-12-08 when KYC blocked both). The user
+  pays the USD amount in USDC/USDT on Solana or Arbitrum to the store's own wallet
+  address; transfers are detected via public RPCs (payment-page polling + a
+  per-minute sweep) and confirm → same grant flow. Unpaid invoices expire after
+  24 h.
 - **Granting**: a successful payment extends the user's paid period:
   `expires_at = max(now, current expires_at) + duration`.
 - **Statuses**: payments go `pending` → `paid` | `failed` | `expired`
@@ -211,9 +214,14 @@ access_grants
   payment_id FK (nullable), created_at
 
 payments
-  id, user_id FK (cascade), provider (stripe|crypto), method (card|crypto),
+  id, user_id FK (cascade), provider (stripe|onchain), method (card|crypto),
   plan (monthly|yearly), amount (decimal), currency (USD), status
   (pending|paid|failed|expired), provider_ref (nullable), created_at, updated_at
+
+onchain_transfers
+  id, payment_id FK (cascade), txid, currency, network, amount,
+  unique (txid, currency, network), created_at — each detected transfer is
+  credited to exactly one payment
 ```
 
 ## 5. Rate Limiting
@@ -226,8 +234,9 @@ payments
 ## 6. Security
 
 - API keys stored hashed, plaintext shown once (HTTPS only).
-- Stripe webhooks verified via signature (SDK); crypto IPN verified via gateway
-  signature.
+- Stripe webhooks verified via signature (SDK); on-chain crypto transfers verified
+  against public RPC data (amount, coin, wallet address, time window; each transfer
+  credits exactly one payment).
 - Google OAuth via Socialite state/CSRF protection.
 - Validation on all API inputs; posts queries scoped to the authenticated user
   (no cross-tenant access).
@@ -242,7 +251,7 @@ payments
 | Google OAuth | laravel/socialite |
 | Frontend | Blade + Tailwind CSS (dark mode via `class` strategy) + Vite |
 | Card payments | Stripe Checkout via stripe-php (or Cashier single charges — decided at implementation) |
-| Crypto | NOWPayments HTTP API + IPN webhook (Cryptomus fallback) |
+| Crypto | Self-custody on-chain detection (Solana/Arbitrum JSON-RPC, no processor) |
 | Chatbot | Gemini API via Laravel HTTP client (free tier) |
 | Swagger | darkaonline/l5-swagger |
 | Emails | Notifications + queue (database driver in dev, Mailpit preview) |
@@ -256,8 +265,9 @@ payments
 - Posts API: auth (401), list pagination, single post + 404, add post
   (validation, id continuation, isolation between users).
 - Rate limits: 429 for free (5/min) and paid (20/min) with `Retry-After`.
-- Payments: Stripe webhook (fake signed events) grants the period; crypto IPN
-  same; failed/expired payments grant nothing; grant extension logic.
+- Payments: Stripe webhook (fake signed events) grants the period; on-chain crypto
+  detection (faked RPC responses) same; failed/expired payments grant nothing;
+  grant extension logic.
 - Cleanup command with time travel: warning at 23h sent once, hard delete at 24h,
   paid users exempt, expired-paid users deleted.
 - Chatbot: Gemini request via `Http::fake`, FAQ fallback when key missing / API error.
@@ -268,8 +278,10 @@ payments
 ## 9. Deployment
 
 - Target: Laravel Cloud (scheduler runs automatically; secrets via env).
-- Production requires: real Stripe test→live keys, NOWPayments keys, Gemini key,
-  mail provider (SMTP), cache/queue backends (Redis recommended for rate limiting).
+- Production requires: real Stripe test→live keys (blocked until the maintainer has
+  an entity that passes KYC), on-chain wallet addresses (`ONCHAIN_*_ADDRESS`),
+  Gemini key, mail provider (SMTP), cache/queue backends (Redis recommended for
+  rate limiting).
 - Demo-first posture: everything ships configured for sandbox/test mode.
 
 ## 10. Decisions Log
@@ -279,7 +291,7 @@ payments
 | Billing model | One-time payments granting 30/365 days | No recurring complexity; user preference |
 | Card processor | Stripe (test mode) | Card networks require a processor; Stripe test mode = free fake-card payments, $0.50 charges OK |
 | Prices | $1.00 / $5.00, configurable | Demo amounts; $1.00 clears Stripe's per-currency minimums after conversion (EUR €0.50 ≈ $0.54, CHF 0.50 ≈ $0.60) |
-| Crypto gateway | NOWPayments (Cryptomus fallback) | Non-custodial, sandbox, USDC/USDT on Solana/Arbitrum |
+| Crypto gateway | Self-custody on-chain detection (2026-12-08; after NOWPayments and Cryptomus were dropped over KYC) | No processor, no KYC, no fees; funds land in the store's own wallet; demo-grade matching (fixed prices, 24 h window) |
 | Inactivity | API requests only reset the 24h timer; free + expired-paid users affected; paid users with active grant exempt | User decision |
 | Warning timing | Email at 23h inactivity, delete at 24h | User decision |
 | Chatbot | Gemini free tier + static FAQ fallback | Free for maintainer; fallback keeps widget functional |
@@ -291,8 +303,9 @@ payments
 
 ## 11. Open Items
 
-1. Verify NOWPayments (or Cryptomus) at implementation: exact USDC/USDT support on
-   Solana/Arbitrum, sandbox availability, minimum invoice amounts vs our $1.00/$5.00 prices.
+1. Fiat acquiring: Stripe stays test-mode until a live account can be onboarded
+   (merchant KYC is currently unavailable). On-chain crypto is the production
+   payment path for now.
 2. Production values for plans/prices (whenever the demo goes live).
 3. Buy postapi.help and verify it in Resend (purchase, DNS records, and
    resend.com/domains verification all pending). Dev uses `onboarding@resend.dev` until then.

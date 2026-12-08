@@ -56,8 +56,8 @@
                             @if (! config('services.stripe.secret'))
                                 <p class="text-xs text-amber-600 dark:text-amber-400">Card payments not configured yet (STRIPE_KEY / STRIPE_SECRET).</p>
                             @endif
-                            @if (! config('services.nowpayments.api_key'))
-                                <p class="text-xs text-amber-600 dark:text-amber-400">Crypto payments not configured yet (NOWPAYMENTS_API_KEY).</p>
+                            @if (! collect(config('services.onchain.pay_currencies'))->contains(fn ($option) => filled($option['address'] ?? null)))
+                                <p class="text-xs text-amber-600 dark:text-amber-400">Crypto payments not configured yet (ONCHAIN_*_ADDRESS).</p>
                             @endif
                         </div>
                     @endif

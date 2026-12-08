@@ -37,14 +37,13 @@ class PaymentFactory extends Factory
     }
 
     /**
-     * Indicate the payment was made with crypto through NOWPayments.
+     * Indicate the payment was made with crypto on-chain.
      */
     public function crypto(): static
     {
         return $this->state(fn (array $attributes) => [
-            'provider' => PaymentProvider::NowPayments,
+            'provider' => PaymentProvider::Onchain,
             'method' => PaymentMethod::Crypto,
-            'provider_ref' => (string) fake()->randomNumber(9),
         ]);
     }
 
