@@ -4,6 +4,7 @@ namespace App\Services;
 
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Symfony\Component\Mailer\Exception\TransportException;
 use Symfony\Component\Mailer\SentMessage;
 use Symfony\Component\Mailer\Transport\AbstractTransport;
@@ -81,16 +82,29 @@ class ResendApiTransport extends AbstractTransport
 
     /**
      * Store a copy of the message in the local Mailpit instance.
+     *
+     * The mirror is a dev convenience only — when Mailpit is unreachable
+     * (e.g. on production, where this transport can still be used for the
+     * Resend API part) the send continues and a warning is logged instead of
+     * failing the whole message.
      */
     private function mirrorToMailpit(Email $email): void
     {
-        $response = Http::acceptJson()
-            ->post(rtrim($this->mailpitUrl, '/').'/api/v1/send', $this->mailpitPayload($email));
+        try {
+            $response = Http::acceptJson()
+                ->post(rtrim($this->mailpitUrl, '/').'/api/v1/send', $this->mailpitPayload($email));
+        } catch (ConnectionException $e) {
+            Log::warning('Mailpit mirror unavailable — skipping the local preview copy', [
+                'error' => $e->getMessage(),
+            ]);
+
+            return;
+        }
 
         if ($response->failed()) {
-            throw new TransportException(
-                'Mailpit mirror request failed ('.$response->status().'): '.$response->body(),
-            );
+            Log::warning('Mailpit mirror request failed — skipping the local preview copy', [
+                'status' => $response->status(),
+            ]);
         }
     }
 
