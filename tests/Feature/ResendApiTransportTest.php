@@ -68,3 +68,32 @@ test('connection failures are wrapped as transport exceptions', function () {
     expect(fn () => $user->notify(new WelcomeNotification))
         ->toThrow(TransportException::class);
 });
+
+test('mailpit mirror failure does not abort resend delivery', function () {
+    config()->set('mail.mailers.resend-api.key', 're_test_key');
+
+    Http::fake([
+        '127.0.0.1:8025/*' => Http::failedConnection(),
+        'api.resend.com/*' => Http::response(['id' => 'em_test_123']),
+    ]);
+
+    $user = User::factory()->create();
+    $user->notify(new WelcomeNotification);
+
+    Http::assertSent(fn ($request) => $request->url() === 'https://api.resend.com/emails'
+        && $request['to'] === [$user->email]
+        && str_contains((string) $request['subject'], 'Welcome'));
+});
+
+test('mailpit mirror failure is skipped when no resend key is configured', function () {
+    config()->set('mail.mailers.resend-api.key', '');
+
+    Http::fake([
+        '127.0.0.1:8025/*' => Http::failedConnection(),
+    ]);
+
+    $user = User::factory()->create();
+
+    expect(fn () => $user->notify(new WelcomeNotification))
+        ->not->toThrow(TransportException::class);
+});
