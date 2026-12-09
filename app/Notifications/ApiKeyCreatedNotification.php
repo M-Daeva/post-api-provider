@@ -2,6 +2,7 @@
 
 namespace App\Notifications;
 
+use App\Models\User;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -18,7 +19,15 @@ class ApiKeyCreatedNotification extends Notification implements ShouldQueue
      */
     public function via(object $notifiable): array
     {
-        return ['mail'];
+        $channels = ['mail'];
+
+        if ($notifiable instanceof User
+            && $notifiable->whatsappPhoneChatId() !== null
+            && config('services.whatsapp.enabled')) {
+            $channels[] = WhatsAppChannel::class;
+        }
+
+        return $channels;
     }
 
     /**
@@ -32,5 +41,16 @@ class ApiKeyCreatedNotification extends Notification implements ShouldQueue
             ->line('Keep your key secret — treat it like a password. Anyone with the key can access your posts API.')
             ->action('View dashboard', route('dashboard'))
             ->line('If this was not you, please contact support.');
+    }
+
+    /**
+     * Get the WhatsApp representation of the notification.
+     */
+    public function toWhatsApp(object $notifiable): WhatsAppMessage
+    {
+        return (new WhatsAppMessage)
+            ->line('Your API key has been created and your personal posts list (30 posts) is ready to use.')
+            ->line('Keep your key secret — treat it like a password.')
+            ->line(route('dashboard'));
     }
 }

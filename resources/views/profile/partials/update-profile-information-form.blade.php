@@ -25,6 +25,15 @@
             <x-input-error class="mt-2" :messages="$errors->get('email')" />
         </div>
 
+        <div>
+            <x-input-label for="whatsapp_phone" :value="__('WhatsApp phone (optional)')" />
+            <x-text-input id="whatsapp_phone" name="whatsapp_phone" type="tel" class="mt-1 block w-full" :value="old('whatsapp_phone', $user->whatsapp_phone)" autocomplete="tel" placeholder="+52 1 55 1234 5678" />
+            <x-input-error class="mt-2" :messages="$errors->get('whatsapp_phone')" />
+            <p class="mt-1 text-xs text-gray-600 dark:text-gray-400">
+                {{ __('Transactional notifications (API key, payments) will also be sent to this WhatsApp number.') }}
+            </p>
+        </div>
+
         <div class="flex items-center gap-4">
             <x-primary-button>{{ __('Save') }}</x-primary-button>
 
