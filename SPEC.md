@@ -275,11 +275,17 @@ onchain_transfers
 
 ## 9. Deployment
 
-- Target: Laravel Cloud (scheduler runs automatically; secrets via env).
+- **Live demo: https://post-api-provider-production-mwtgfg.laravel.cloud**
+  (Laravel Cloud, Starter plan, `us-east-1`; deployed 2026-12-09).
+- MySQL database; sessions, cache, and queue on the `database` driver; scheduler
+  toggle on (on-chain sweep every minute, purge every 15 min); queued jobs
+  processed by a `queue:work` background process on the App cluster.
+- **Transactional emails are disabled on the live demo** (no verified Resend
+  sending domain — see the decisions log). Accepted as a demo limitation.
 - Production requires: real Stripe test→live keys (blocked until the maintainer has
   an entity that passes KYC), on-chain wallet addresses (`ONCHAIN_*_ADDRESS`),
-  mail provider (SMTP), cache/queue backends (Redis recommended for
-  rate limiting).
+  a mail provider (SMTP) if email is re-enabled, cache/queue backends (Redis
+  recommended for rate limiting).
 - Demo-first posture: everything ships configured for sandbox/test mode.
 
 ## 10. Decisions Log
@@ -297,7 +303,7 @@ onchain_transfers
 | Post seeding | dummyjson posts 1–30 snapshot at first key creation; added posts continue ids from 31 | Per spec; offline-safe via bundled fallback |
 | Theming | Dark theme as default + light theme; Tailwind class strategy; choice kept in localStorage | User request (dark default); localStorage keeps it per-browser with no server state |
 | Mail provider | Resend over SMTP in production; dev keeps Mailpit and additionally sends through the Resend HTTP API (SMTP egress is blocked on the dev network) | Simple transports (no extra package); generous free tier; API path lets demo emails reach the owner's inbox from dev |
-| Sending domain | postapi.help (planned — not yet purchased) | User choice; production `MAIL_FROM_ADDRESS=postapi@postapi.help` |
+| Sending domain | None — the postapi.help purchase was cancelled (2026-12-09) and the live demo ships with transactional emails disabled | No verified domain means the Resend dev sender can only reach the account owner's inbox; a demo without mail was accepted over buying a domain |
 
 ## 11. Open Items
 
@@ -305,7 +311,8 @@ onchain_transfers
    (merchant KYC is currently unavailable). On-chain crypto is the production
    payment path for now.
 2. Production values for plans/prices (whenever the demo goes live).
-3. Buy postapi.help and verify it in Resend (purchase, DNS records, and
-   resend.com/domains verification all pending). Dev uses `onboarding@resend.dev` until then.
+3. Email: decide whether/when to verify any sending domain in Resend (postapi.help
+   was cancelled 2026-12-09) and re-enable the queued notifications on the live
+   demo.
 4. App name, branding.
 5. Optional: also email on final account deletion (spec currently emails the warning only).

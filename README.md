@@ -2,6 +2,10 @@
 
 A Laravel application that provides a **private, dummyjson-compatible posts API** to developers. Every user gets their own instance of the posts dataset (30 posts snapshotted from dummyjson at API key creation), accessed with a personal API key.
 
+## Live demo
+
+**https://post-api-provider-production-mwtgfg.laravel.cloud** — running on Laravel Cloud. Transactional emails are disabled on the live demo (see [SPEC.md](SPEC.md) decisions log).
+
 ## Features
 
 - **Posts API** — `GET /api/posts`, `GET /api/posts/{id}`, `POST /api/posts/add` with response shapes that mirror [dummyjson](https://dummyjson.com/docs/posts) exactly.
