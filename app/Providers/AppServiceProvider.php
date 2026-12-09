@@ -2,7 +2,9 @@
 
 namespace App\Providers;
 
+use App\Services\GreenApiGateway;
 use App\Services\ResendApiTransport;
+use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Foundation\DevCommands;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Process;
@@ -15,7 +17,15 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        $this->app->singleton(GreenApiGateway::class, function (Application $app) {
+            $config = $app['config']['services.whatsapp'];
+
+            return new GreenApiGateway(
+                apiUrl: (string) ($config['api_url'] ?? 'https://api.green-api.com'),
+                idInstance: (string) ($config['id_instance'] ?? ''),
+                apiToken: (string) ($config['api_token'] ?? ''),
+            );
+        });
     }
 
     /**

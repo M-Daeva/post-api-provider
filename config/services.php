@@ -47,6 +47,16 @@ return [
         'webhook_secret' => env('STRIPE_WEBHOOK_SECRET'),
     ],
 
+    'whatsapp' => [
+        // Green API gateway (https://green-api.com). Delivery is enabled only
+        // when both credentials are configured; users also need a WhatsApp
+        // phone number on their profile for their notifications to route there.
+        'enabled' => (bool) (env('WHATSAPP_ID_INSTANCE') && env('WHATSAPP_API_TOKEN')),
+        'api_url' => env('WHATSAPP_API_URL', 'https://api.green-api.com'),
+        'id_instance' => env('WHATSAPP_ID_INSTANCE'),
+        'api_token' => env('WHATSAPP_API_TOKEN'),
+    ],
+
     'onchain' => [
         // Self-custody crypto acceptance: payments are detected directly on the
         // blockchain (no processor, no KYC). Funds land in the store's own wallet.

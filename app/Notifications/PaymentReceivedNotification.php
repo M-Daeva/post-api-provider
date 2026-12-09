@@ -3,6 +3,7 @@
 namespace App\Notifications;
 
 use App\Models\AccessGrant;
+use App\Models\User;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -27,7 +28,15 @@ class PaymentReceivedNotification extends Notification implements ShouldQueue
      */
     public function via(object $notifiable): array
     {
-        return ['mail'];
+        $channels = ['mail'];
+
+        if ($notifiable instanceof User
+            && $notifiable->whatsappPhoneChatId() !== null
+            && config('services.whatsapp.enabled')) {
+            $channels[] = WhatsAppChannel::class;
+        }
+
+        return $channels;
     }
 
     /**
@@ -42,5 +51,15 @@ class PaymentReceivedNotification extends Notification implements ShouldQueue
             ->line('Plan expires: '.$this->grant->expires_at->format('Y-m-d H:i T'))
             ->action('View dashboard', route('dashboard'))
             ->line('Thank you for supporting us!');
+    }
+
+    /**
+     * Get the WhatsApp representation of the notification.
+     */
+    public function toWhatsApp(object $notifiable): WhatsAppMessage
+    {
+        return (new WhatsAppMessage)
+            ->line("Payment received! Your {$this->grant->plan->label()} paid plan is now active (20 requests/min).")
+            ->line('Plan expires: '.$this->grant->expires_at->format('Y-m-d H:i T'));
     }
 }

@@ -33,6 +33,59 @@ test('profile information can be updated', function () {
     $this->assertNull($user->email_verified_at);
 });
 
+test('whatsapp phone can be updated', function () {
+    $user = User::factory()->create();
+
+    $response = $this
+        ->actingAs($user)
+        ->patch('/profile', [
+            'name' => 'Test User',
+            'email' => $user->email,
+            'whatsapp_phone' => '+52 155 1234 5678',
+        ]);
+
+    $response
+        ->assertSessionHasNoErrors()
+        ->assertRedirect('/profile');
+
+    $this->assertSame('5215512345678', $user->refresh()->whatsapp_phone);
+});
+
+test('whatsapp phone can be cleared', function () {
+    $user = User::factory()->create(['whatsapp_phone' => '5215512345678']);
+
+    $response = $this
+        ->actingAs($user)
+        ->patch('/profile', [
+            'name' => 'Test User',
+            'email' => $user->email,
+            'whatsapp_phone' => '',
+        ]);
+
+    $response
+        ->assertSessionHasNoErrors()
+        ->assertRedirect('/profile');
+
+    $this->assertNull($user->refresh()->whatsapp_phone);
+});
+
+test('invalid whatsapp phone is rejected', function () {
+    $user = User::factory()->create();
+
+    $response = $this
+        ->actingAs($user)
+        ->from('/profile')
+        ->patch('/profile', [
+            'name' => 'Test User',
+            'email' => $user->email,
+            'whatsapp_phone' => 'not a phone',
+        ]);
+
+    $response->assertSessionHasErrors('whatsapp_phone');
+
+    $this->assertNull($user->refresh()->whatsapp_phone);
+});
+
 test('email verification status is unchanged when the email address is unchanged', function () {
     $user = User::factory()->create();
 
